@@ -638,6 +638,9 @@ h1 .home{color:inherit;text-decoration:none;display:inline-flex;align-items:cent
 .meal.empty{padding-top:6px;padding-bottom:6px}.meal.empty .mname{font-size:14px}
 .segpick span{padding:7px 6px;font-size:13px}
 .itemform2 .row .fld{flex:0 0 auto}.itemform2 .din{width:8.5em}.itemform2 .tin{width:5.5em}
+/* iPhone stækkar síðuna ef innsláttarreitur er með minna letur en 16px, og þá þarf að ýta til hliðar */
+@media (pointer:coarse){input,select,textarea{font-size:16px !important}}
+html,body{overflow-x:hidden}
 .loading{padding:40px 8px;text-align:center;color:var(--muted)}
 #toast{position:fixed;left:50%;bottom:16px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 14px;border-radius:10px;font-size:14px;max-width:90vw;opacity:0;pointer-events:none;transition:opacity .2s;z-index:40}
 #toast.on{opacity:1}
@@ -2287,7 +2290,7 @@ function applySnap(c,snap){
   if(COLLS[c]==="arr") S[c]=docs.map(d=>JSON.parse(JSON.stringify(d.data()))).sort((a,b)=>String(a.id).localeCompare(String(b.id),undefined,{numeric:true}));
   else { const m={}; docs.forEach(d=>{const b=d.data(); if(b&&b.k!==undefined) m[b.k]=JSON.parse(JSON.stringify(b.v));}); S[c]=m; }
   synced[c]={}; Object.entries(bodiesOf(c)).forEach(([id,body])=>{synced[c][id]=JSON.stringify(body);});
-  gotFirst[c]=true; if(c!=="log") LOGSNAP=snapState(); if(c!=="log") LOGSNAP=snapState(); if(c!=="log") LOGSNAP=snapState(); if(c!=="log") LOGSNAP=snapState(); if(c!=="log") LOGSNAP=snapState(); if(c!=="log") LOGSNAP=snapState(); if(c!=="log") LOGSNAP=snapState(); if(c!=="log") LOGSNAP=snapState(); if(c!=="log") LOGSNAP=snapState(); if(c!=="log") LOGSNAP=snapState();
+  gotFirst[c]=true; if(c!=="log") LOGSNAP=snapState(); if(c!=="log") LOGSNAP=snapState(); if(c!=="log") LOGSNAP=snapState(); if(c!=="log") LOGSNAP=snapState(); if(c!=="log") LOGSNAP=snapState(); if(c!=="log") LOGSNAP=snapState(); if(c!=="log") LOGSNAP=snapState(); if(c!=="log") LOGSNAP=snapState(); if(c!=="log") LOGSNAP=snapState(); if(c!=="log") LOGSNAP=snapState(); if(c!=="log") LOGSNAP=snapState();
   if(!ready&&Object.keys(COLLS).every(x=>gotFirst[x])){ ready=true; clearTimeout(loadTimer); }
   scheduleRender();
 }
