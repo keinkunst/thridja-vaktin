@@ -2301,20 +2301,10 @@ let sbSess=null, sbMember=null, sbStarted=false, sbLast=null, sbBusy=false;
 const sbCache={}, sbSubs={};
 try{ sbSess=JSON.parse(localStorage.getItem(SBK)||"null"); }catch(e){}
 function sbSave(x){ sbSess=x; try{ x?localStorage.setItem(SBK,JSON.stringify(x)):localStorage.removeItem(SBK); }catch(e){} }
-let sbLoginNote="", sbPendingEmail="";
-document.addEventListener("submit",async ev=>{
-  if(ev.target.id!=="codeForm") return; ev.preventDefault();
-  const token=document.getElementById("loginCode").value.trim(), note=document.getElementById("loginNote");
-  note.textContent="Athuga kóðann…";
-  try{
-    const r=await fetch(SB_URL+"/auth/v1/verify",{method:"POST",headers:{apikey:SB_KEY,"Content-Type":"application/json"},body:JSON.stringify({type:"email",email:sbPendingEmail,token})});
-    if(!r.ok){ note.textContent="Kóðinn passar ekki eða er útrunninn."; return; }
-    const j=await r.json(); sbSave({access_token:j.access_token,refresh_token:j.refresh_token,expires_at:j.expires_at||(Date.now()/1000+(j.expires_in||3600))});
-    loadMsg="Sæki gögn…"; render(); sbStart();
-  }catch(e){ note.textContent="Næ ekki sambandi. Athugaðu nettenginguna."; }
-});
+let sbLoginNote="", sbPendingEmail="", sbRecovery=false;
 (function(){ // komið til baka úr innskráningarhlekk
   const h=new URLSearchParams(location.hash.slice(1));
+  if(h.get("type")==="recovery") sbRecovery=true;
   if(h.get("access_token")){ sbSave({access_token:h.get("access_token"),refresh_token:h.get("refresh_token"),expires_at:Date.now()/1000+Number(h.get("expires_in")||3600)}); history.replaceState(null,"",location.pathname+location.search); }
   else if(h.get("error_description")||h.get("error")){ sbLoginNote="Hlekkurinn virkaði ekki (hann gæti verið útrunninn). Fáðu nýjan."; history.replaceState(null,"",location.pathname+location.search); }
 })();
@@ -2364,21 +2354,39 @@ function applyMembers(){
 function showLogin(msg){
   sbStarted=false; document.body.classList.add("loggedout");
   loadMsg=`<div class="login"><svg class="logo" viewBox="2 2 44 44" width="64" height="64" aria-hidden="true">${(document.querySelector("svg.logo")||{innerHTML:""}).innerHTML}</svg>
-    <h2>Þriðja vaktin</h2><p>Skráðu þig inn með netfanginu þínu. Þú færð hlekk í tölvupósti, ekkert lykilorð.</p>
-    <form id="loginForm"><input type="email" id="loginEmail" required autocomplete="email" placeholder="netfang@dæmi.is" aria-label="Netfang"><button class="btn primary" type="submit">Senda hlekk</button></form>
-    <p class="hint" id="loginNote">${esc(msg||sbLoginNote||"")}</p>
-    <form id="codeForm" hidden><input type="text" id="loginCode" inputmode="numeric" autocomplete="one-time-code" maxlength="10" placeholder="Kóði úr póstinum" aria-label="Kóði úr póstinum"><button class="btn" type="submit">Skrá inn með kóða</button></form></div>`;
+    <h2>Þriðja vaktin</h2>
+    <form id="pwForm"><input type="email" id="loginEmail" required autocomplete="username" placeholder="Netfang" aria-label="Netfang">
+      <input type="password" id="loginPw" required minlength="8" autocomplete="current-password" placeholder="Lykilorð" aria-label="Lykilorð">
+      <button class="btn primary" type="submit" data-pw="in">Skrá inn</button>
+      <button class="btn" type="submit" data-pw="new">Fyrsta skipti: búa til aðgang</button>
+      <button class="linkbtn small" type="submit" data-pw="reset" formnovalidate>Gleymt lykilorð</button></form>
+    <p class="hint" id="loginNote">${esc(msg||sbLoginNote||"")}</p></div>`;
   render();
 }
+async function sbAuth(path,body){
+  const r=await fetch(SB_URL+"/auth/v1/"+path,{method:"POST",headers:{apikey:SB_KEY,"Content-Type":"application/json"},body:JSON.stringify(body)});
+  let j=null; try{ j=await r.json(); }catch(e){} return {ok:r.ok,status:r.status,j:j||{}};
+}
+function sbTake(j){ sbSave({access_token:j.access_token,refresh_token:j.refresh_token,expires_at:j.expires_at||(Date.now()/1000+(j.expires_in||3600))}); }
 document.addEventListener("submit",async ev=>{
-  if(ev.target.id!=="loginForm") return; ev.preventDefault();
-  const email=document.getElementById("loginEmail").value.trim(), note=document.getElementById("loginNote");
-  note.textContent="Sendi…";
+  if(ev.target.id==="newPwForm"){ ev.preventDefault(); const pw=document.getElementById("newPw").value, note=document.getElementById("loginNote");
+    try{ await sbFetch("/auth/v1/user",{method:"PUT",body:JSON.stringify({password:pw})}); sbRecovery=false; loadMsg="Sæki gögn…"; render(); sbStart(); }
+    catch(e){ note.textContent="Tókst ekki að vista lykilorðið. Reyndu aftur."; } return; }
+  if(ev.target.id!=="pwForm") return; ev.preventDefault();
+  const mode=(ev.submitter&&ev.submitter.dataset.pw)||"in", email=document.getElementById("loginEmail").value.trim(), pw=document.getElementById("loginPw").value, note=document.getElementById("loginNote");
+  if(!email){ note.textContent="Sláðu inn netfangið."; return; }
+  note.textContent="Augnablik…";
   try{
-    const back=location.origin+location.pathname;
-    const r=await fetch(SB_URL+"/auth/v1/otp?redirect_to="+encodeURIComponent(back),{method:"POST",headers:{apikey:SB_KEY,"Content-Type":"application/json"},body:JSON.stringify({email,create_user:true})});
-    if(r.ok){ sbPendingEmail=email; document.getElementById("codeForm").hidden=false; }
-    note.textContent=r.ok?"Pósturinn er farinn. Smelltu á hlekkinn, eða sláðu inn kóðann úr póstinum hér fyrir neðan.":(r.status===429?"Of margar tilraunir. Bíddu í smástund og reyndu aftur.":"Tókst ekki að senda hlekk. Reyndu aftur.");
+    if(mode==="reset"){ const r=await sbAuth("recover?redirect_to="+encodeURIComponent(location.origin+location.pathname),{email}); note.textContent=r.ok?"Ef netfangið er skráð færðu póst með hlekk til að velja nýtt lykilorð.":"Tókst ekki að senda póst. Reyndu aftur eftir smástund."; return; }
+    if(pw.length<8){ note.textContent="Lykilorðið þarf að vera minnst 8 stafir."; return; }
+    if(mode==="new"){
+      const r=await sbAuth("signup?redirect_to="+encodeURIComponent(location.origin+location.pathname),{email,password:pw});
+      if(r.ok&&r.j.access_token){ sbTake(r.j); loadMsg="Sæki gögn…"; render(); sbStart(); return; }
+      note.textContent=r.ok?"Aðgangurinn er til. Staðfestu netfangið með hlekknum sem kom í póstinum og skráðu þig svo inn hér.":(r.status===429?"Of margar tilraunir. Bíddu í smástund.":"Tókst ekki að búa til aðgang. Er hann kannski þegar til? Prófaðu að skrá þig inn.");
+      return; }
+    const r=await sbAuth("token?grant_type=password",{email,password:pw});
+    if(r.ok){ sbTake(r.j); loadMsg="Sæki gögn…"; render(); sbStart(); return; }
+    note.textContent=/confirm/i.test(r.j.error_description||r.j.msg||r.j.error_code||"")?"Netfangið er ekki staðfest enn. Smelltu á hlekkinn í póstinum fyrst.":"Netfang eða lykilorð passar ekki.";
   }catch(e){ note.textContent="Næ ekki sambandi. Athugaðu nettenginguna."; }
 });
 document.addEventListener("click",ev=>{const b=ev.target.closest("button"); if(b&&b.dataset.logout){ sbSave(null); location.reload(); }});
@@ -2390,6 +2398,7 @@ async function sbTick(){
 }
 async function sbStart(){
   if(!sbSess){ showLogin(); return; }
+  if(sbRecovery){ document.body.classList.add("loggedout"); loadMsg=`<div class="login"><h2>Nýtt lykilorð</h2><form id="newPwForm"><input type="password" id="newPw" required minlength="8" autocomplete="new-password" placeholder="Nýtt lykilorð (minnst 8 stafir)" aria-label="Nýtt lykilorð"><button class="btn primary" type="submit">Vista lykilorð</button></form><p class="hint" id="loginNote"></p></div>`; render(); return; }
   try{
     const fam=await sbFetch("/rest/v1/family?select=member");
     if(!fam||!fam.length){ sbSave(null); showLogin("Þetta netfang hefur ekki aðgang. Biddu um að vera bætt(ur) á fjölskyldulistann."); return; }
