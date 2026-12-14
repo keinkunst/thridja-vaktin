@@ -544,6 +544,7 @@ details.loc .dbody .list{margin-top:0 !important}
 #filters .chip{color:var(--muted);padding:7px 2px}
 @media (max-width:350px){#filters{gap:4px}#filters .chip{font-size:12px;letter-spacing:-.1px}}
 #filters .chip[aria-pressed="true"]{color:var(--ink);background:color-mix(in srgb,var(--c) 12%,var(--surface))}
+.stats{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:2px 12px}.srow{display:flex;justify-content:space-between;gap:12px;padding:9px 0;border-bottom:1px solid var(--line)}.srow:last-child{border-bottom:0}.srow .sk{color:var(--muted)}.srow .sv{text-align:right;font-weight:600;color:var(--ink)}.srow .sv .muted{font-weight:400}
 .seg.ums{overflow-x:auto;scrollbar-width:none;margin-top:14px}.seg.ums button{white-space:nowrap}
 .umsbody{margin-top:12px}
 .umsbody .mini .btn{margin-left:8px}
@@ -682,6 +683,12 @@ body.loggedout nav.apps,body.loggedout #filters,body.loggedout .bell,body.logged
 const DAYS=["sunnudagur","mánudagur","þriðjudagur","miðvikudagur","fimmtudagur","föstudagur","laugardagur"];
 const WD=["Mán","Þri","Mið","Fim","Fös","Lau","Sun"];
 const MON=["jan.","feb.","mars","apríl","maí","júní","júlí","ágúst","sept.","okt.","nóv.","des."];
+// Útgáfunúmer: hækkar AÐEINS þegar sjálfu appinu (útliti/virkni) er breytt.
+// Gögn sem fjölskyldan eða Vaktin setur inn (atriði, tillögur, matur o.s.frv.) breyta ekki útgáfunni.
+const APP_VERSIONS=[
+  {v:"1.000",date:"2026-12-14",text:"Fyrsta útgáfa í notkun: dagskrá, að muna, matur, innkaup, tillögur Vaktarinnar og almanak."}
+];
+const APP_VERSION=APP_VERSIONS[APP_VERSIONS.length-1].v, APP_RELEASE=APP_VERSIONS[0].date;
 
 const MAILS={};
 const KEY="thridja-vaktin-v1";
@@ -1996,9 +2003,39 @@ function viewNotes(){
     ${seen.length?`<div class="day"><h3>Séð</h3><div class="minis">${seen.map(noteRow).join("")}</div></div>`:""}
     <p class="hint">Hér birtist það sem hitt hefur tekið að sér eða klárað, það sem kemur úr póstinum og tillögur Vaktarinnar.</p>`;
 }
+function viewAbout(){
+  const rel=APP_RELEASE, cur=APP_VERSIONS[APP_VERSIONS.length-1];
+  const adults=Object.keys(MEMBERS).filter(k=>MEMBERS[k].adult);
+  const dayN=Math.max(1,Math.round((parse(iso(TODAY))-parse(rel))/864e5)+1);
+  const occ=Object.entries(S.occ||{}).filter(([k])=>{const ds=k.split("|")[1]; return !ds||ds==="-"||ds>=rel;}).map(([,o])=>o);
+  const meals=Object.entries(S.meals||{}).filter(([ds])=>ds>=rel).map(([,m])=>m);
+  const log=(S.log||[]).filter(e=>(e.at||"").slice(0,10)>=rel);
+  const useDays=new Set(log.map(e=>e.at.slice(0,10))).size;
+  const per=f=>adults.map(a=>`${esc(nameOf(a))} ${f(a)}`).join(" · ");
+  const items=S.items||[], alm=items.filter(it=>it.src==="Almanak").length, bday=items.filter(it=>it.yearly&&it.src!=="Almanak").length;
+  const ps=S.proposals||[], pc=st=>ps.filter(p=>p.status===st).length;
+  const html=document.documentElement.outerHTML, lines=html.split("\n").length, kb=Math.round(html.length/1024);
+  const row=(k,v)=>`<div class="srow"><span class="sk">${k}</span><span class="sv">${v}</span></div>`;
+  return `<div class="day"><h3>Þriðja vaktin · útgáfa ${APP_VERSION}</h3><p class="hint" style="margin-top:0">Útgáfa ${cur.v} kom ${short(parse(cur.date))} ${parse(cur.date).getFullYear()}. Í notkun frá ${short(parse(rel))} ${parse(rel).getFullYear()}.</p></div>
+  <div class="day"><h3>Notkun <span class="lc">frá ${short(parse(rel))}</span></h3><div class="stats">
+    ${row("Dagar í notkun",`${useDays} af ${dayN}`)}
+    ${row("Skráðar breytingar",`${log.length} <span class="muted">(${per(a=>log.filter(e=>e.by===a).length)})</span>`)}
+    ${row("„Ég tek þetta“",per(a=>occ.reduce((n,o)=>n+["claim","c_to","c_from"].filter(f=>o[f]===a).length,0)))}
+    ${row("Merkt lokið",String(occ.filter(o=>o.done).length))}
+    ${row("Kvöldmatur eldaður",per(a=>meals.filter(m=>m.cook===a).length))}
+    ${row("Tillögur Vaktarinnar",`${pc("approved")} samþykktar · ${pc("rejected")} hafnað · ${pc("pending")} bíða`)}
+    ${row("Atriði í gagnagrunni",`${items.length} <span class="muted">(${bday} árleg, ${alm} úr almanaki)</span>`)}
+  </div></div>
+  <div class="day"><h3>Þróun</h3><div class="stats">
+    ${row("Útgáfur",String(APP_VERSIONS.length))}
+    ${row("Stærð forrits",`${kb} kB · ${String(lines).replace(/\B(?=(\d{3})+(?!\d))/g,".")} línur`)}
+  </div></div>
+  <div class="day"><h3>Útgáfusaga</h3><div class="minis">${APP_VERSIONS.slice().reverse().map(x=>`<div class="mini"><span class="mt">${x.v}</span><span class="mx">${esc(x.text)}</span><span class="mw">${short(parse(x.date))} ${parse(x.date).getFullYear()}</span></div>`).join("")}</div></div>
+  <p class="hint">Útgáfunúmerið hækkar aðeins þegar appinu sjálfu er breytt. Það sem þið eða Vaktin setjið inn breytir ekki útgáfunni.</p>`;
+}
 let umsjonMode="saga";
 function viewUmsjon(){
-  const tabs=[["saga","Breytingasaga"],["tillogur","Tillögur"],["post","Úr póstinum"],["reglur","Regluleg atriði"],["fast","Föst dagskrá"]];
+  const tabs=[["saga","Breytingasaga"],["tillogur","Tillögur"],["post","Úr póstinum"],["reglur","Regluleg atriði"],["fast","Föst dagskrá"],["um","Um appið"]];
   let body="";
   if(umsjonMode==="saga") body=histSheet().body;
   else if(umsjonMode==="tilk"){const all=S.notes.filter(n=>!n.archived).sort((a,b)=>(b.at||b.date).localeCompare(a.at||a.date)); body=`<div class="minis">${all.map(noteRow).join("")||'<div class="empty">Engar tilkynningar.</div>'}</div>`;}
@@ -2007,6 +2044,7 @@ function viewUmsjon(){
     body+=`<p class="hint">Tillögur koma frá Claude, úr hjálparpósthólfinu eða þegar þú biður um magnaðgerð. Ekkert breytist fyrr en annað ykkar samþykkir.</p>`;}
   else if(umsjonMode==="post"){const auto=S.items.filter(it=>it.auto&&it.date).sort((a,b)=>b.date.localeCompare(a.date));
     body=`<p class="hint">Atriði sem póstagentinn hefur sett inn, nýjast efst. Smelltu til að sjá upprunalega póstinn.</p><div class="minis">${auto.map(it=>`<div class="mini" data-open="it|${it.id}|${it.date}" style="${sg(it.who)}"><span class="mt">${short(parse(it.date))}</span><span class="mx">${esc(it.title)}</span><span class="mw">${esc(it.src||"")}</span></div>`).join("")||'<div class="empty">Ekkert úr póstinum.</div>'}</div>`;}
+  else if(umsjonMode==="um") body=viewAbout();
   else if(umsjonMode==="reglur") body=viewRec();
   else body=`<p class="hint">Skóli, leikskóli, frístund og vinna. Þetta sést á tímalínunni í Dagskrá.</p><div class="minis">${(S.sched||[]).map(sc=>`<div class="mini" style="${sg([sc.who])}"><span class="mt">${esc(nameOf(sc.who))}</span><span class="mx">${esc(sc.title)}</span><span class="mw">${sc.blocks.map(b=>b.days.map(d=>WD[d-1]).join(" ")+" "+b.start+"–"+b.end).join(" · ")}<br><span class="period-t">${periodText(sc)}</span></span><button type="button" class="btn small" data-schedit="${sc.id}">Breyta</button></div>`).join("")}</div>
     <button type="button" class="btn" data-schedit="" style="margin-top:10px">+ Föst dagskrá</button>`;
@@ -2290,7 +2328,7 @@ function applySnap(c,snap){
   if(COLLS[c]==="arr") S[c]=docs.map(d=>JSON.parse(JSON.stringify(d.data()))).sort((a,b)=>String(a.id).localeCompare(String(b.id),undefined,{numeric:true}));
   else { const m={}; docs.forEach(d=>{const b=d.data(); if(b&&b.k!==undefined) m[b.k]=JSON.parse(JSON.stringify(b.v));}); S[c]=m; }
   synced[c]={}; Object.entries(bodiesOf(c)).forEach(([id,body])=>{synced[c][id]=JSON.stringify(body);});
-  gotFirst[c]=true; if(c!=="log") LOGSNAP=snapState(); if(c!=="log") LOGSNAP=snapState(); if(c!=="log") LOGSNAP=snapState(); if(c!=="log") LOGSNAP=snapState(); if(c!=="log") LOGSNAP=snapState(); if(c!=="log") LOGSNAP=snapState(); if(c!=="log") LOGSNAP=snapState(); if(c!=="log") LOGSNAP=snapState(); if(c!=="log") LOGSNAP=snapState(); if(c!=="log") LOGSNAP=snapState(); if(c!=="log") LOGSNAP=snapState(); if(c!=="log") LOGSNAP=snapState();
+  gotFirst[c]=true; if(c!=="log") LOGSNAP=snapState(); if(c!=="log") LOGSNAP=snapState(); if(c!=="log") LOGSNAP=snapState(); if(c!=="log") LOGSNAP=snapState(); if(c!=="log") LOGSNAP=snapState(); if(c!=="log") LOGSNAP=snapState(); if(c!=="log") LOGSNAP=snapState(); if(c!=="log") LOGSNAP=snapState(); if(c!=="log") LOGSNAP=snapState(); if(c!=="log") LOGSNAP=snapState(); if(c!=="log") LOGSNAP=snapState(); if(c!=="log") LOGSNAP=snapState(); if(c!=="log") LOGSNAP=snapState(); if(c!=="log") LOGSNAP=snapState(); if(c!=="log") LOGSNAP=snapState(); if(c!=="log") LOGSNAP=snapState();
   if(!ready&&Object.keys(COLLS).every(x=>gotFirst[x])){ ready=true; clearTimeout(loadTimer); }
   scheduleRender();
 }
